@@ -1,13 +1,13 @@
 module github.com/yupsh/repl
 
-go 1.26.4
+go 1.27.0
 
 require (
 	github.com/gloo-foo/cli v0.3.0
 	github.com/gloo-foo/cmd-emit v0.2.0
 	github.com/gloo-foo/cmd-exec v0.2.0
-	github.com/gloo-foo/cmd-json v0.2.0
-	github.com/gloo-foo/framework v0.7.0
+	github.com/gloo-foo/cmd-json v0.3.0
+	github.com/gloo-foo/framework v0.8.0
 	github.com/gomatic/go-error v0.3.18
 	github.com/spf13/afero v1.15.0
 	github.com/yupsh/yup-base64 v0.4.0
@@ -49,12 +49,6 @@ require (
 
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
-	github.com/gomatic/cirql v0.1.27 // indirect
-	github.com/gomatic/go-json v0.0.18 // indirect
-	golang.org/x/exp v0.0.0-20260709172345-9ea1abe57597 // indirect
-)
-
-require (
 	github.com/destel/rill v0.8.1 // indirect
 	github.com/gloo-foo/cmd-base64 v0.2.0 // indirect
 	github.com/gloo-foo/cmd-basename v0.2.0 // indirect
@@ -89,7 +83,10 @@ require (
 	github.com/gloo-foo/cmd-while v0.2.0 // indirect
 	github.com/gloo-foo/cmd-xargs v0.2.0 // indirect
 	github.com/gloo-foo/cmd-yes v0.2.0 // indirect
+	github.com/gomatic/cirql v0.2.0 // indirect
+	github.com/gomatic/go-json v0.1.0 // indirect
 	github.com/urfave/cli/v3 v3.14.0 // indirect
+	golang.org/x/exp v0.0.0-20261014143641-f0251eb4aa3e // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.41.0 // indirect
 )
