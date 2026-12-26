@@ -13,12 +13,6 @@
 # Where:
 #   YUPSH is an existing yupsh binary to use instead of building one. Default:
 #         a fresh build of ./cmd/yupsh into a temp directory.
-#
-# Future: once cmd-xargs can exec a command per argument group (today it only
-# regroups fields into argument lines), this whole runner collapses into a
-# yupsh-native pipeline that uses yupsh's OWN xargs to run the suite — roughly:
-#   ls examples | grep '[.]yup$' | xargs -n 1 <feed each to yupsh>
-# Until xargs gains exec, the per-example loop below drives the binary from bash.
 
 set -o errexit
 set -o nounset
@@ -53,6 +47,8 @@ setup-fixtures() {
   printf 'banana\napple\ncherry\napple\nbanana\n' >"${FIXTURES}/fruits.txt"
   printf 'roses are red\nviolets are blue\n' >"${FIXTURES}/poem.txt"
   printf 'id,name\n1,alice\n2,bob\n' >"${FIXTURES}/people.csv"
+  printf '2\n3\n4\n' >"${FIXTURES}/numbers.txt"
+  printf '1,admin\n2,guest\n' >"${FIXTURES}/roles.csv"
   printf 'nested file\n' >"${FIXTURES}/sub/note.md"
   printf 'welcome to your yup home\n' >"${HOME_DIR}/welcome.txt"
 }

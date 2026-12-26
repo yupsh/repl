@@ -1,9 +1,4 @@
-// Package token tokenizes a REPL input line into pipeline segments.
-//
-// It honours single and double quotes (a backslash inside quotes escapes the
-// quote character), splits on unquoted pipe characters, and records which tokens
-// carried quotes so later expansion can skip them. It holds no knowledge of the
-// REPL or of command semantics; it is the reusable lexer behind the line domain.
+// Package token cuts an input line into the words of each program.
 package token
 
 import (
@@ -12,111 +7,128 @@ import (
 	"github.com/yupsh/repl/internal/constants"
 )
 
-// Line is one line of input typed at the prompt.
+// Line is one line of input.
 type Line string
 
-// Token is one tokenized word plus whether any of it was quoted. Quoting
-// suppresses tilde and glob expansion, exactly as in a POSIX shell.
+// Token is one word. IsQuoted is true if a part of it has a quote or a backslash. The
+// shell does not expand such a word.
 type Token struct {
 	Text     string
 	IsQuoted bool
 }
 
-// Segment is the unexpanded token list of one pipeline stage.
+// Segment is the words of one program.
 type Segment []Token
 
-// Parse tokenizes a command line into pipeline segments. Empty segments are
-// preserved so the caller can report an explicit "empty command" for inputs like
-// "a |".
+// Parse returns the words of a line, for each program of its pipeline. The rules are
+// those of a POSIX shell:
+//
+//   - Q1: Spaces and tabs separate the words, and "|" separates the programs. A program
+//     without words is an empty segment.
+//   - Q2: In single quotes each character stands for itself.
+//   - Q3: In double quotes a backslash quotes the characters ", \, $ and `. Before any
+//     other character it stands for itself.
+//   - Q4: Without quotes a backslash quotes each character.
+//   - Q5: A line that ends in a quote or after a backslash fails with
+//     ErrUnterminatedQuote.
 func Parse(line Line) ([]Segment, error) {
 	t := &tokenizer{}
 	for _, ch := range string(line) {
 		t.feed(ch)
 	}
-	return t.finish()
+	if t.quote != 0 || t.isEscaped {
+		return nil, constants.ErrUnterminatedQuote
+	}
+	t.endSegment()
+	return t.segments, nil
 }
 
-// tokenizer accumulates tokens, the current segment, and quote state across a
-// single line. Pointer receiver: it is a single-pass mutable accumulator.
+const (
+	singleQuote = '\''
+	doubleQuote = '"'
+	backslash   = '\\'
+)
+
+// tokenizer is the state between two characters. It has a pointer receiver, because
+// it collects the words.
 type tokenizer struct {
-	token     strings.Builder
-	segments  []Segment
-	current   Segment
+	text     strings.Builder
+	segments []Segment
+	current  Segment
+	// quote is the quote that is open, or 0.
 	quote     rune
 	hasToken  bool
 	isQuoted  bool
-	isInQuote bool
 	isEscaped bool
 }
 
-// feed consumes one rune, updating tokenizer state.
+// feed reads one character.
 func (t *tokenizer) feed(ch rune) {
 	switch {
 	case t.isEscaped:
-		_, _ = t.token.WriteRune(ch)
-		t.hasToken = true
-		t.isEscaped = false
-	case t.isInQuote:
-		t.inQuoteFeed(ch)
+		t.escaped(ch)
+	case t.quote != 0:
+		t.quoted(ch)
 	default:
-		t.bareFeed(ch)
+		t.bare(ch)
 	}
 }
 
-// inQuoteFeed handles a rune while inside a quoted span.
-func (t *tokenizer) inQuoteFeed(ch rune) {
-	switch ch {
-	case '\\':
+// add adds a character to the word.
+func (t *tokenizer) add(ch rune) {
+	_, _ = t.text.WriteRune(ch)
+	t.hasToken = true
+}
+
+// escaped reads the character after a backslash.
+func (t *tokenizer) escaped(ch rune) {
+	if t.quote == doubleQuote && !strings.ContainsRune("\"\\$`", ch) {
+		t.add(backslash)
+	}
+	t.add(ch)
+	t.isEscaped = false
+}
+
+// quoted reads a character in quotes.
+func (t *tokenizer) quoted(ch rune) {
+	switch {
+	case ch == t.quote:
+		t.quote = 0
+	case ch == backslash && t.quote == doubleQuote:
 		t.isEscaped = true
-	case t.quote:
-		t.isInQuote = false
 	default:
-		_, _ = t.token.WriteRune(ch)
-		t.hasToken = true
+		t.add(ch)
 	}
 }
 
-// bareFeed handles a rune outside any quoted span.
-func (t *tokenizer) bareFeed(ch rune) {
+// bare reads a character without quotes.
+func (t *tokenizer) bare(ch rune) {
 	switch ch {
-	case '\'', '"':
-		t.isInQuote = true
-		t.quote = ch
-		t.hasToken = true
-		t.isQuoted = true
+	case singleQuote, doubleQuote:
+		t.quote, t.hasToken, t.isQuoted = ch, true, true
+	case backslash:
+		t.isEscaped, t.isQuoted = true, true
 	case ' ', '\t':
-		t.flushToken()
+		t.endToken()
 	case '|':
-		t.flushSegment()
+		t.endSegment()
 	default:
-		_, _ = t.token.WriteRune(ch)
-		t.hasToken = true
+		t.add(ch)
 	}
 }
 
-// flushToken appends the pending token to the current segment, if any.
-func (t *tokenizer) flushToken() {
-	if !t.hasToken {
-		return
+// endToken ends the word, if there is one.
+func (t *tokenizer) endToken() {
+	if t.hasToken {
+		t.current = append(t.current, Token{Text: t.text.String(), IsQuoted: t.isQuoted})
 	}
-	t.current = append(t.current, Token{Text: t.token.String(), IsQuoted: t.isQuoted})
-	t.token.Reset()
-	t.hasToken = false
-	t.isQuoted = false
+	t.text.Reset()
+	t.hasToken, t.isQuoted = false, false
 }
 
-// flushSegment closes the current segment at a pipe boundary.
-func (t *tokenizer) flushSegment() {
-	t.flushToken()
+// endSegment ends the words of a program.
+func (t *tokenizer) endSegment() {
+	t.endToken()
 	t.segments = append(t.segments, t.current)
 	t.current = nil
-}
-
-// finish flushes the trailing token and segment and rejects an open quote.
-func (t *tokenizer) finish() ([]Segment, error) {
-	if t.isInQuote || t.isEscaped {
-		return nil, constants.ErrUnterminatedQuote
-	}
-	t.flushSegment()
-	return t.segments, nil
 }

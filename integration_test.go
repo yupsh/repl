@@ -217,11 +217,11 @@ func TestQuoting(t *testing.T) {
 func TestBuiltins(t *testing.T) {
 	s := newSession(t)
 	out, _ := s.run(t, "# a comment, ignored\nversion\nexit\necho after-exit\n")
-	wantHas(t, out, "yupsh REPL v0.2.0")
+	wantHas(t, out, "yupsh dev")
 	wantAbsent(t, out, "after-exit") // exit stops the loop
 
 	help, _ := s.run(t, "help\n")
-	wantHas(t, help, "Commands:")
+	wantHas(t, help, "Commands of the shell:")
 }
 
 // --- capability: error reporting ---
@@ -233,7 +233,7 @@ func TestErrors(t *testing.T) {
 		wantErr string
 	}{
 		{"bogus\nexit\n", "unknown command"},
-		{"seq 1 3 | echo hi\nexit\n", "source command cannot appear after a pipe"},
+		{"seq 1 3 | echo hi\nexit\n", "does not read its input"},
 		{"echo \"unterminated\nexit\n", "unterminated quote"},
 	}
 	for _, c := range cases {
@@ -260,4 +260,21 @@ func TestPerlWiring(t *testing.T) {
 	s := newSession(t)
 	out, _ := s.run(t, "echo hello | perl -p 's/l/L/g'\n")
 	wantLines(t, out, "heLLo")
+}
+
+// --- capability: the lines after a program are its standard input ---
+
+func TestScriptInput(t *testing.T) {
+	s := newSession(t)
+	out, _ := s.run(t, "sort\nb\na\n")
+	wantLines(t, out, "a", "b")
+}
+
+// --- capability: files after a pipe ---
+
+func TestFilesAfterPipe(t *testing.T) {
+	s := newSession(t)
+	s.write(t, "f", "file\n")
+	out, _ := s.run(t, "seq 1 | cat - f\n")
+	wantLines(t, out, "1", "file")
 }

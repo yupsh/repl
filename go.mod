@@ -3,10 +3,48 @@ module github.com/yupsh/repl
 go 1.26.4
 
 require (
-	github.com/gloo-foo/framework v0.1.28
+	github.com/gloo-foo/cli v0.3.0
+	github.com/gloo-foo/cmd-emit v0.2.0
+	github.com/gloo-foo/cmd-exec v0.2.0
+	github.com/gloo-foo/cmd-json v0.2.0
+	github.com/gloo-foo/framework v0.7.0
 	github.com/gomatic/go-error v0.3.18
 	github.com/spf13/afero v1.15.0
-	golang.org/x/term v0.45.0
+	github.com/yupsh/yup-base64 v0.4.0
+	github.com/yupsh/yup-basename v0.4.0
+	github.com/yupsh/yup-cat v0.4.0
+	github.com/yupsh/yup-comm v0.4.0
+	github.com/yupsh/yup-cut v0.4.0
+	github.com/yupsh/yup-diff v0.4.0
+	github.com/yupsh/yup-dirname v0.3.0
+	github.com/yupsh/yup-echo v0.3.0
+	github.com/yupsh/yup-exec v0.4.0
+	github.com/yupsh/yup-find v0.4.0
+	github.com/yupsh/yup-git v0.3.0
+	github.com/yupsh/yup-grep v0.4.0
+	github.com/yupsh/yup-head v0.4.0
+	github.com/yupsh/yup-hexdump v0.4.0
+	github.com/yupsh/yup-join v0.4.0
+	github.com/yupsh/yup-ls v0.4.0
+	github.com/yupsh/yup-nl v0.4.0
+	github.com/yupsh/yup-paste v0.5.0
+	github.com/yupsh/yup-perl v0.4.0
+	github.com/yupsh/yup-rev v0.3.0
+	github.com/yupsh/yup-sed v0.3.0
+	github.com/yupsh/yup-seq v0.4.0
+	github.com/yupsh/yup-shuf v0.4.0
+	github.com/yupsh/yup-sort v0.4.0
+	github.com/yupsh/yup-split v0.4.0
+	github.com/yupsh/yup-tac v0.4.0
+	github.com/yupsh/yup-tail v0.4.0
+	github.com/yupsh/yup-tee v0.4.0
+	github.com/yupsh/yup-tr v0.4.0
+	github.com/yupsh/yup-uniq v0.4.0
+	github.com/yupsh/yup-wc v0.4.0
+	github.com/yupsh/yup-while v0.3.0
+	github.com/yupsh/yup-xargs v0.4.0
+	github.com/yupsh/yup-yes v0.4.0
+	golang.org/x/term v0.49.0
 )
 
 require (
@@ -18,41 +56,40 @@ require (
 
 require (
 	github.com/destel/rill v0.8.1 // indirect
-	github.com/gloo-foo/cmd-base64 v0.1.23
-	github.com/gloo-foo/cmd-basename v0.1.27
-	github.com/gloo-foo/cmd-cat v0.1.21
-	github.com/gloo-foo/cmd-comm v0.1.28
-	github.com/gloo-foo/cmd-cut v0.1.23
-	github.com/gloo-foo/cmd-diff v0.1.24
-	github.com/gloo-foo/cmd-dirname v0.1.23
-	github.com/gloo-foo/cmd-echo v0.1.22
-	github.com/gloo-foo/cmd-emit v0.1.25
-	github.com/gloo-foo/cmd-exec v0.1.20
-	github.com/gloo-foo/cmd-find v0.1.20
-	github.com/gloo-foo/cmd-git v0.1.20
-	github.com/gloo-foo/cmd-grep v0.1.28
-	github.com/gloo-foo/cmd-head v0.1.25
-	github.com/gloo-foo/cmd-hexdump v0.1.24
-	github.com/gloo-foo/cmd-join v0.1.26
-	github.com/gloo-foo/cmd-json v0.1.32
-	github.com/gloo-foo/cmd-ls v0.1.22
-	github.com/gloo-foo/cmd-nl v0.1.24
-	github.com/gloo-foo/cmd-paste v0.1.21
-	github.com/gloo-foo/cmd-perl v0.1.20
-	github.com/gloo-foo/cmd-rev v0.1.21
-	github.com/gloo-foo/cmd-sed v0.1.26
-	github.com/gloo-foo/cmd-seq v0.1.25
-	github.com/gloo-foo/cmd-shuf v0.1.21
-	github.com/gloo-foo/cmd-sort v0.1.25
-	github.com/gloo-foo/cmd-split v0.1.23
-	github.com/gloo-foo/cmd-tac v0.1.21
-	github.com/gloo-foo/cmd-tail v0.1.25
-	github.com/gloo-foo/cmd-tee v0.1.22
-	github.com/gloo-foo/cmd-tr v0.1.21
-	github.com/gloo-foo/cmd-uniq v0.1.24
-	github.com/gloo-foo/cmd-wc v0.1.23
-	github.com/gloo-foo/cmd-xargs v0.1.24
-	github.com/gloo-foo/cmd-yes v0.1.23
-	golang.org/x/sys v0.47.0 // indirect
-	golang.org/x/text v0.40.0 // indirect
+	github.com/gloo-foo/cmd-base64 v0.2.0 // indirect
+	github.com/gloo-foo/cmd-basename v0.2.0 // indirect
+	github.com/gloo-foo/cmd-cat v0.2.0 // indirect
+	github.com/gloo-foo/cmd-comm v0.2.0 // indirect
+	github.com/gloo-foo/cmd-cut v0.2.0 // indirect
+	github.com/gloo-foo/cmd-diff v0.2.0 // indirect
+	github.com/gloo-foo/cmd-dirname v0.2.0 // indirect
+	github.com/gloo-foo/cmd-echo v0.2.0 // indirect
+	github.com/gloo-foo/cmd-find v0.2.0 // indirect
+	github.com/gloo-foo/cmd-git v0.1.21 // indirect
+	github.com/gloo-foo/cmd-grep v0.2.0 // indirect
+	github.com/gloo-foo/cmd-head v0.2.0 // indirect
+	github.com/gloo-foo/cmd-hexdump v0.2.0 // indirect
+	github.com/gloo-foo/cmd-join v0.2.0 // indirect
+	github.com/gloo-foo/cmd-ls v0.2.0 // indirect
+	github.com/gloo-foo/cmd-nl v0.2.0 // indirect
+	github.com/gloo-foo/cmd-paste v0.3.0 // indirect
+	github.com/gloo-foo/cmd-perl v0.2.0 // indirect
+	github.com/gloo-foo/cmd-rev v0.2.0 // indirect
+	github.com/gloo-foo/cmd-sed v0.2.0 // indirect
+	github.com/gloo-foo/cmd-seq v0.2.0 // indirect
+	github.com/gloo-foo/cmd-shuf v0.2.0 // indirect
+	github.com/gloo-foo/cmd-sort v0.2.0 // indirect
+	github.com/gloo-foo/cmd-split v0.2.0 // indirect
+	github.com/gloo-foo/cmd-tac v0.2.0 // indirect
+	github.com/gloo-foo/cmd-tail v0.2.0 // indirect
+	github.com/gloo-foo/cmd-tee v0.2.0 // indirect
+	github.com/gloo-foo/cmd-tr v0.2.0 // indirect
+	github.com/gloo-foo/cmd-uniq v0.2.0 // indirect
+	github.com/gloo-foo/cmd-wc v0.2.0 // indirect
+	github.com/gloo-foo/cmd-while v0.2.0 // indirect
+	github.com/gloo-foo/cmd-xargs v0.2.0 // indirect
+	github.com/gloo-foo/cmd-yes v0.2.0 // indirect
+	github.com/urfave/cli/v3 v3.14.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.41.0 // indirect
 )

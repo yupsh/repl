@@ -6,35 +6,39 @@ Start the shell:
 yupsh
 ```
 
-Or drive it non-interactively (pipes and redirects use plain line scanning, so scripts are deterministic):
+Or drive it non-interactively with a script:
 
 ```bash
 yupsh < script.txt
 ```
 
-## Input model
+## Input
 
-A pipeline's input is chosen by its **first** stage:
+- The first program reads the files that you name, or the standard input.
+- Each other program reads the output of the one before it. Use `-` to put that output beside a file: `seq 3 | cat - more.txt`.
+- If a program does not read the output before it, the shell writes a message. The programs before it do not run. Example: `seq 3 | echo x`.
+- In a script, the lines after a program are its standard input, as in `sh`.
 
-| First stage | Input source |
-| --- | --- |
-| A source command (`echo`, `seq`, `ls`, `find`, `yes`, `emit`) | the command generates the stream |
-| A filter with file arguments (`cat file.txt`, `wc -l a.txt`) | the named files, opened via the framework's `ByteFileSource` |
-| A filter with no file arguments (`grep foo`) | standard input |
+## Quotes and expansion
 
-Later stages must be filters — a source after a pipe, or file arguments on a non-first stage, are reported as errors.
-
-## Shell expansion
-
-- **Globbing**: unquoted `*`, `?`, and `[…]` expand against the working directory. A pattern with no matches is left literal (POSIX default).
-- **Tilde**: a leading `~` or `~/…` expands to the home directory.
-- **Quoting**: single or double quotes group arguments and suppress expansion (`echo '*.go'` prints `*.go`).
+- **Patterns:** `*`, `?` and `[…]` without quotes stand for the files that match. A pattern without a match stays as it is.
+- **Home:** `~` and `~/…` at the start of a word stand for the home directory.
+- **Single quotes:** each character stands for itself.
+- **Double quotes:** a backslash quotes `"`, `\`, `$` and a backquote. Before any other character it stands for itself.
+- **Backslash:** without quotes it quotes the next character.
+- The shell does not expand a word that has a quote or a backslash.
 
 ```text
 yup> ls *.go
 yup> wc -l *.md
 yup> cat ~/notes.txt | grep TODO
 ```
+
+## Keys
+
+- **Ctrl-C** drops the line that you edit, or stops the pipeline that runs. The shell goes on.
+- **Ctrl-D** ends the standard input of a program. In an empty line it ends the shell.
+- **Up and down** show the lines before.
 
 ## Examples
 
@@ -59,8 +63,8 @@ yup> echo hello | perl -p 's/l/L/g'
 
 ## Built-ins
 
-- `help` — list commands and usage
-- `version` — show version
-- `clear` — clear the screen
-- `exit` / `quit` — leave the shell
-- lines beginning with `#` are ignored
+- `help`: list the commands
+- `version`: show the version
+- `clear`: clear the screen
+- `exit` or `quit`: leave the shell
+- A line that starts with `#` has no effect.

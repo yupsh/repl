@@ -1,32 +1,26 @@
-// Command yupsh is an interactive REPL over the gloo-foo/framework typed-stream
-// pipeline and the gloo-foo/cmd-* command modules.
-//
-// It is a thin wiring shim: it binds the process's real stdin, stdout, stderr,
-// and filesystem to the testable app.Session and forwards OS interrupts as
-// context cancellation. On a terminal it drives the session through a
-// golang.org/x/term.Terminal for line editing and command history; otherwise it
-// falls back to plain line scanning. All behaviour lives in the internal/...
-// packages, which are covered to 100%.
+// Command yupsh is a shell. It runs pipelines of the yup programs in one process.
 package main
 
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/spf13/afero"
 	"golang.org/x/term"
 
 	"github.com/yupsh/repl/internal/app"
+	"github.com/yupsh/repl/internal/command"
+	"github.com/yupsh/repl/internal/console"
 	"github.com/yupsh/repl/internal/expansion"
+	"github.com/yupsh/repl/internal/line"
 )
 
-// version is the binary's version string. It defaults to "dev" for local
-// builds and is overridden at release time via the linker:
-// -ldflags "-X main.version=<version>" (set by goreleaser).
+// version is the version of the program. The release sets it with the linker flag
+// -X main.version.
 var version = "dev"
 
 func main() {
@@ -34,56 +28,50 @@ func main() {
 		fmt.Printf("yupsh version %s\n", version)
 		return
 	}
-	if err := execute(); err != nil {
+	if err := run(context.Background()); err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "yupsh: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-// execute wires the process resources to the session and runs the REPL. It is
-// split from main so the signal-context cleanup runs via defer before main
-// calls os.Exit on failure.
-func execute() error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	// A failed home lookup is non-fatal: tilde expansion simply stays literal.
+// run connects the shell to the process.
+func run(ctx context.Context) error {
+	// Without a home directory, "~" stands for itself.
 	home, _ := os.UserHomeDir()
-	return run(ctx, afero.NewOsFs(), expansion.Home(home))
+	stdin := console.New(os.Stdin)
+	session := app.Session{
+		Lines:      console.Script{In: stdin.Reader(ctx), Out: os.Stdout},
+		Stdin:      stdin.Reader,
+		Out:        os.Stdout,
+		Err:        os.Stderr,
+		Fs:         afero.NewOsFs(),
+		Interrupts: context.WithCancel,
+		Tick:       time.Tick,
+		Version:    version,
+		Shell:      line.Shell{Programs: command.Programs(), Home: expansion.Home(home)},
+	}
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		return interactive(ctx, session, stdin)
+	}
+	return session.Run(ctx)
 }
 
-// run selects an interactive terminal session when stdin is a TTY, and a plain
-// scanning session otherwise (pipes, redirects, tests).
-func run(ctx context.Context, fs afero.Fs, home expansion.Home) error {
+// interactive runs a session at a terminal. The shell itself ignores the signals that
+// stop a program, as other shells do. The programs that it starts do not inherit this.
+func interactive(ctx context.Context, session app.Session, stdin *console.Console) error {
+	ignored := make(chan os.Signal, 1)
+	signal.Notify(ignored, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(ignored)
+	session.Lines = console.NewTerminal(stdin.Reader(ctx), os.Stdout, raw)
+	session.Interrupts = func(ctx context.Context) (context.Context, context.CancelFunc) {
+		return signal.NotifyContext(ctx, os.Interrupt)
+	}
+	return session.Run(ctx)
+}
+
+// raw switches the terminal of the process to the raw mode.
+func raw() (restore func(), err error) {
 	fd := int(os.Stdin.Fd())
-	if !term.IsTerminal(fd) {
-		return app.New(os.Stdin, os.Stdout, os.Stderr, fs, home).Run(ctx)
-	}
-	return runInteractive(ctx, terminalFD(fd), fs, home)
-}
-
-// terminalFD is the file descriptor of the controlling terminal (stdin) that
-// the interactive session puts into raw mode.
-type terminalFD int
-
-// runInteractive puts the terminal into raw mode and drives the session through
-// a term.Terminal, which supplies in-line editing and up/down history. All
-// session output is routed through the terminal so raw-mode line endings render
-// correctly.
-func runInteractive(ctx context.Context, fd terminalFD, fs afero.Fs, home expansion.Home) error {
-	state, err := term.MakeRaw(int(fd))
-	if err != nil {
-		return err
-	}
-	defer func() { _ = term.Restore(int(fd), state) }()
-
-	t := term.NewTerminal(readWriter{os.Stdin, os.Stdout}, app.Prompt)
-	return app.NewWithReader(t, os.Stdin, t, t, fs, home).Run(ctx)
-}
-
-// readWriter joins a reader and a writer into the io.ReadWriter that
-// term.NewTerminal expects.
-type readWriter struct {
-	io.Reader
-	io.Writer
+	state, err := term.MakeRaw(fd)
+	return func() { _ = term.Restore(fd, state) }, err
 }

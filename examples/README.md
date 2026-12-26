@@ -2,14 +2,14 @@
 
 A full suite of runnable yupsh sessions, one file per theme, plus a single runner that executes them all.
 
-Each `*.yup` file is a real yupsh session: comment lines (`#`) and blank lines are ignored by the REPL, and every command line is fed to the binary on stdin. Pipe one in directly:
+Each `*.yup` file is a script for `yupsh`. The shell ignores comment lines (`#`) and blank lines. Give a script to the shell as its standard input:
 
 ```sh
 go build -o yupsh ./cmd/yupsh
 ./yupsh < examples/01-sources.yup
 ```
 
-Or run the whole suite with the runner (builds the binary, seeds a deterministic fixture tree, runs every file, and fails if any example writes to stderr):
+The runner runs all of them. It builds the shell and makes the files that the examples read. It fails if an example writes to the standard error:
 
 ```sh
 examples/run.sh          # or: make examples
@@ -33,8 +33,4 @@ YUPSH=./bin/yupsh examples/run.sh   # reuse an existing binary instead of buildi
 
 ## Why every line starts with a source
 
-In a piped (non-interactive) session the REPL's line reader and a command's stdin are the **same** stream. A pipeline that starts with a bare filter would read the _rest of this file_ as its input, so every example begins with a source (`echo`/`emit`/`seq`/`ls`/`find`/`yes`) or reads a named file. Interactively (at a TTY) the two streams are distinct, so any command works on its own.
-
-## Future: run the suite with yupsh's own `xargs`
-
-The goal is for this runner to become a yupsh-native pipeline that uses yupsh's **own** `xargs` to run every example. [`cmd-xargs`](https://github.com/gloo-foo/cmd-xargs) now has an exec mode — given a command, `xargs` runs it once per argument group, resolving the command against the registry (and falling back to a subprocess for unknown commands) — so the per-example loop in [`run.sh`](run.sh) can be replaced by a yupsh pipeline that feeds each example path through `xargs` to the runner. [`run.sh`](run.sh) still drives the binary from bash until that migration lands.
+A script is the standard input of the shell. The lines after a program are the standard input of that program, as in `sh`. A pipeline without a source or a file reads the rest of the script. Each example starts with a source (`echo`, `emit`, `seq`, `ls`, `find`, `yes`) or names a file.

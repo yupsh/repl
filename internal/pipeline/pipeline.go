@@ -1,95 +1,72 @@
-// Package pipeline assembles built command segments into a runnable typed-stream
-// pipeline and executes it against the gloo-foo/framework.
-//
-// Plan folds an ordered list of stages into an Assembly: the first stage chooses
-// the input source (a source command, named files, or stdin) and later stages
-// must be plain filters. Assembly.Run streams the result to an output writer.
-// The package knows how to wire and run segments; it does not know how a segment
-// is built (that is internal/command) nor how a line is parsed (the line domain).
+// Package pipeline connects the programs of a line.
 package pipeline
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"sync/atomic"
 
+	"github.com/gloo-foo/cli"
 	gloo "github.com/gloo-foo/framework"
-	"github.com/spf13/afero"
 
 	"github.com/yupsh/repl/internal/command"
 	"github.com/yupsh/repl/internal/constants"
 )
 
-// Stage pairs a built segment with the command name that produced it, so
-// assembly errors can name the offending command.
-type Stage struct {
-	Name    command.Name
-	Segment command.Segment
-}
-
-// Assembly is the resolved plan for a pipeline: an input source and the ordered
-// transform commands applied to it. It is an immutable value: the add* methods
-// take the assembly by value and return the extended assembly, and Run only
-// reads the finished plan.
-type Assembly struct {
-	source gloo.Source[[]byte]
-	cmds   []any
-}
-
-// Plan turns built stages into an Assembly. The first stage chooses the input
-// source (a source command, named files, or stdin); later stages must be plain
-// filters.
-func Plan(stages []Stage, fs afero.Fs, stdin io.Reader) (Assembly, error) {
-	a := Assembly{source: gloo.ByteReaderSource([]io.Reader{stdin})}
-	for i, s := range stages {
-		next, err := a.add(i, s, fs)
+// New returns the output of a pipeline. Each argv is the name of a program and its
+// arguments. The standard input of the first program is the one of call. These are
+// the rules:
+//
+//   - L1: If one of the calls is not valid, New fails and no program runs.
+//   - L2: The standard input of each other program is the output of the one before it.
+//   - L3: A program that does not read the output before it gets a message with
+//     ErrUnread, because the programs before it did not run. An example is
+//     "seq 3 | echo x".
+func New(programs command.Table, argvs [][]string, call cli.Call) (cli.Source, error) {
+	first, err := programs.Stage(argvs[0], call)
+	if err != nil {
+		return nil, err
+	}
+	output := first
+	for _, argv := range argvs[1:] {
+		before := counted{source: output, isRead: &atomic.Bool{}}
+		call.Stdin = before
+		stage, err := programs.Stage(argv, call)
 		if err != nil {
-			return Assembly{}, err
+			return nil, err
 		}
-		a = next
+		output = joined{stage: stage, before: before, stderr: call.Stderr, name: argv[0]}
 	}
-	return a, nil
+	return output, nil
 }
 
-// add folds one stage into the assembly.
-func (a Assembly) add(index int, s Stage, fs afero.Fs) (Assembly, error) {
-	if index == 0 {
-		return a.addFirst(s, fs), nil
-	}
-	return a.addNext(s)
+// counted is a source that knows whether a reader started it.
+type counted struct {
+	source cli.Source
+	isRead *atomic.Bool
 }
 
-// addFirst resolves the input-selecting first stage.
-func (a Assembly) addFirst(s Stage, fs afero.Fs) Assembly {
-	switch {
-	case s.Segment.Source != nil:
-		a.source = s.Segment.Source
-	case s.Segment.Inputs != nil:
-		a.source = gloo.SliceSource(s.Segment.Inputs)
-		a.cmds = append(a.cmds, s.Segment.Command)
-	case len(s.Segment.Files) > 0:
-		a.source = gloo.ByteFileSource(fs, s.Segment.Files)
-		a.cmds = append(a.cmds, s.Segment.Command)
-	default:
-		a.cmds = append(a.cmds, s.Segment.Command)
-	}
-	return a
+func (c counted) Stream(ctx context.Context) gloo.Stream[[]byte] {
+	c.isRead.Store(true)
+	return c.source.Stream(ctx)
 }
 
-// addNext folds a non-first stage, rejecting sources and positional arguments
-// (which would need to source input the pipeline already provides).
-func (a Assembly) addNext(s Stage) (Assembly, error) {
-	if s.Segment.Source != nil {
-		return Assembly{}, constants.ErrSourceMidPipeline.With(nil, string(s.Name))
-	}
-	if len(s.Segment.Files) > 0 || s.Segment.Inputs != nil {
-		return Assembly{}, constants.ErrArgsMidPipeline.With(nil, string(s.Name))
-	}
-	a.cmds = append(a.cmds, s.Segment.Command)
-	return a, nil
+// joined is the output of a program after another one.
+type joined struct {
+	stage  cli.Source
+	stderr io.Writer
+	before counted
+	name   string
 }
 
-// Run executes the assembled pipeline, writing output to out.
-func (a Assembly) Run(ctx context.Context, out io.Writer) error {
-	_, err := gloo.RunContext(ctx, a.source, gloo.ByteWriteTo(out), a.cmds...)
-	return err
+func (j joined) Stream(ctx context.Context) gloo.Stream[[]byte] {
+	return gloo.Generate(ctx, func(ctx context.Context, send func([]byte) bool, _ func(error)) {
+		for item := range j.stage.Stream(ctx).Chan() {
+			send(item.Value)
+		}
+		if ctx.Err() == nil && !j.before.isRead.Load() {
+			_, _ = fmt.Fprintf(j.stderr, "yupsh: %v\n", constants.ErrUnread.With(nil, j.name))
+		}
+	})
 }

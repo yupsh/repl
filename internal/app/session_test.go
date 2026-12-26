@@ -1,4 +1,4 @@
-package app
+package app_test
 
 import (
 	"bytes"
@@ -7,127 +7,127 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"testing/iotest"
+	"time"
 
 	"github.com/spf13/afero"
 
-	"github.com/yupsh/repl/internal/expansion"
-	"github.com/yupsh/repl/internal/token"
+	"github.com/yupsh/repl/internal/app"
+	"github.com/yupsh/repl/internal/command"
+	"github.com/yupsh/repl/internal/console"
+	"github.com/yupsh/repl/internal/line"
 )
 
-// testHome is the injected home directory used by the session tests.
-const testHome expansion.Home = "/home/tester"
-
-// newSession builds a Session over an in-memory filesystem with captured output.
-func newSession(input string, fs afero.Fs) (Session, *bytes.Buffer, *bytes.Buffer) {
-	out := &bytes.Buffer{}
-	errOut := &bytes.Buffer{}
-	return New(strings.NewReader(input), out, errOut, fs, testHome), out, errOut
+// session returns a shell that reads in, and its two outputs.
+func session(in io.Reader) (s app.Session, stdout, stderr *bytes.Buffer) {
+	stdout, stderr = &bytes.Buffer{}, &bytes.Buffer{}
+	c := console.New(in)
+	return app.Session{
+		Lines: console.Script{In: c.Reader(context.Background()), Out: io.Discard}, Stdin: c.Reader,
+		Out: stdout, Err: stderr, Fs: afero.NewMemMapFs(), Interrupts: context.WithCancel, Version: "v7",
+		Shell: line.Shell{Programs: command.Programs(), Home: "/home"},
+	}, stdout, stderr
 }
 
-func TestRunLoopBuiltins(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	script := strings.Join([]string{
-		"",          // skipped blank
-		"# comment", // skipped comment
-		"help",      // built-in
-		"version",   // built-in
-		"clear",     // built-in
-		"echo done", // command
-		"bogus",     // error to stderr
-		"exit",      // stop
-		"never run", // after exit
-	}, "\n") + "\n"
-	eng, out, errOut := newSession(script, fs)
-	if err := eng.Run(context.Background()); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	text := out.String()
-	for _, want := range []string{"yupsh REPL v" + Version, "Built-ins:", "done", "Goodbye!"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("output missing %q", want)
-		}
-	}
-	if !strings.Contains(errOut.String(), "unknown command") {
-		t.Errorf("stderr missing error, got %q", errOut.String())
-	}
-	if strings.Contains(text, "never run") {
-		t.Error("ran command after exit")
-	}
-}
-
-// stubReader is an injected LineReader that replays a fixed list of lines, the
-// way a *term.Terminal feeds the session in interactive mode.
-type stubReader struct {
-	lines []string
-	index int
-}
-
-func (r *stubReader) ReadLine() (string, error) {
-	if r.index >= len(r.lines) {
-		return "", io.EOF
-	}
-	line := r.lines[r.index]
-	r.index++
-	return line, nil
-}
-
-func TestNewWithReader(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	out := &bytes.Buffer{}
-	reader := &stubReader{lines: []string{"echo injected", "seq 1 2"}}
-	eng := NewWithReader(reader, strings.NewReader(""), out, &bytes.Buffer{}, fs, testHome)
-	if err := eng.Run(context.Background()); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	if !strings.Contains(out.String(), "injected") {
-		t.Errorf("output missing injected line: %q", out.String())
-	}
-}
-
-func TestRunStopsOnQuit(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	eng, out, _ := newSession("quit\n", fs)
-	if err := eng.Run(context.Background()); err != nil {
+// run returns what the shell writes after the banner.
+func run(t *testing.T, script string) (stdout, stderr string) {
+	t.Helper()
+	s, out, messages := session(strings.NewReader(script))
+	if err := s.Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Goodbye!") {
-		t.Error("quit did not stop")
+	banner, rest, isFound := strings.Cut(out.String(), "to quit.\n\n")
+	if !isFound || !strings.HasPrefix(banner, "yupsh v7\n") {
+		t.Errorf("got the banner %q", banner)
+	}
+	return rest, messages.String()
+}
+
+func TestRun(t *testing.T) {
+	for _, tt := range []struct{ name, script, want, stderr string }{
+		{name: "no lines"},
+		{name: "blank and comment", script: "\n  \n# echo a\n  #b\n"},
+		{name: "pipelines", script: "echo a b\nseq 3 | tac\n", want: "a b\n3\n2\n1\n"},
+		{name: "exit", script: "exit\necho a\n", want: "Goodbye!\n"},
+		{name: "quit", script: "quit\tnow\necho a\n", want: "Goodbye!\n"},
+		{name: "version", script: "version\n", want: "yupsh v7\n"},
+		{name: "clear", script: "clear\n", want: "\033[H\033[2J"},
+		{name: "not a line of the shell", script: "exits\n", stderr: "yupsh: unknown command: exits\n"},
+		{name: "error of a program", script: "cat x\necho a\n", want: "a\n", stderr: "cat: open x: file does not exist\n"},
+		{name: "error of a flag", script: "cat -x\necho a\n", want: "a\n", stderr: "yupsh: cat: unknown flag: -x\n"},
+		{name: "the rest of the script", script: "sort\nb\na\n", want: "a\nb\n"},
+		{name: "one line of the script", script: "seq 1\necho b\n", want: "1\nb\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if stdout, stderr := run(t, tt.script); stdout != tt.want || stderr != tt.stderr {
+				t.Errorf("got %q, %q", stdout, stderr)
+			}
+		})
 	}
 }
 
-func TestRunEndsAtEOF(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	// Input ends without an exit built-in: the scanner reader returns io.EOF and
-	// the loop stops cleanly.
-	eng, out, _ := newSession("echo bye\n", fs)
-	if err := eng.Run(context.Background()); err != nil {
-		t.Fatalf("Run: %v", err)
+func TestRun_Help(t *testing.T) {
+	stdout, _ := run(t, "help\n")
+	for _, want := range []string{"  exit, quit ", "\n  base64    ", "\n  yes       ", "seq 1 10 | grep 5\n"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("no %q in %q", want, stdout)
+		}
 	}
-	if !strings.Contains(out.String(), "bye") {
-		t.Errorf("output missing %q", "bye")
-	}
-}
-
-// failingReader always errors, exercising the scanner-error return path.
-type failingReader struct{}
-
-var errReadFailed = errors.New("read failed")
-
-func (failingReader) Read([]byte) (int, error) { return 0, errReadFailed }
-
-func TestRunScannerError(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	eng := New(failingReader{}, &bytes.Buffer{}, &bytes.Buffer{}, fs, testHome)
-	if err := eng.Run(context.Background()); err == nil {
-		t.Error("expected scanner error")
+	if strings.Index(stdout, "\n  base64 ") > strings.Index(stdout, "\n  yes ") {
+		t.Error("the programs are not in order")
 	}
 }
 
-func TestFirstWord(t *testing.T) {
-	if got := firstWord(token.Line("help")); got != "help" {
-		t.Errorf("firstWord = %q", got)
+func TestRun_ReadError(t *testing.T) {
+	broken := errors.New("broken")
+	s, _, _ := session(iotest.ErrReader(broken))
+	if err := s.Run(t.Context()); !errors.Is(err, broken) {
+		t.Errorf("got %v", err)
 	}
-	if got := firstWord(token.Line("echo hi")); got != "echo" {
-		t.Errorf("firstWord = %q", got)
+}
+
+// firstLine is an output that calls stop at the first line "y".
+type firstLine struct {
+	stop func()
+	bytes.Buffer
+}
+
+func (f *firstLine) Write(p []byte) (int, error) {
+	if bytes.HasPrefix(p, []byte("y\n")) {
+		f.stop()
+	}
+	return len(p), nil
+}
+
+// TestRun_Interrupt checks that an interrupt ends one pipeline, and not the shell.
+func TestRun_Interrupt(t *testing.T) {
+	s, _, stderr := session(strings.NewReader("yes\ncat none\n"))
+	out := &firstLine{}
+	s.Out, s.Tick = out, time.Tick
+	s.Interrupts = func(ctx context.Context) (context.Context, context.CancelFunc) {
+		running, stop := context.WithCancel(ctx)
+		out.stop = stop
+		return running, stop
+	}
+	if err := s.Run(t.Context()); err != nil || stderr.String() != "cat: open none: file does not exist\n" {
+		t.Errorf("got %q, %v", stderr.String(), err)
+	}
+}
+
+// broken is an output that fails for the text "1".
+type broken struct{ err error }
+
+func (b broken) Write(p []byte) (int, error) {
+	if string(p) == "1\n" {
+		return 0, b.err
+	}
+	return len(p), nil
+}
+
+func TestRun_OutputError(t *testing.T) {
+	s, _, stderr := session(strings.NewReader("seq 1\n"))
+	s.Out = broken{err: errors.New("no space")}
+	if err := s.Run(t.Context()); err != nil || stderr.String() != "yupsh: no space\n" {
+		t.Errorf("got %q, %v", stderr.String(), err)
 	}
 }

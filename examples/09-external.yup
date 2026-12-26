@@ -6,5 +6,5 @@
 # exec runs any program; cat echoes the piped input straight back.
 echo piped through cat | exec cat
 
-# git runs the system git; --version works in any directory.
-echo x | git --version
+# git runs the system git; this command works in any directory.
+echo x | git hash-object --stdin

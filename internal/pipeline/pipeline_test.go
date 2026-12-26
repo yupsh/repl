@@ -1,4 +1,4 @@
-package pipeline
+package pipeline_test
 
 import (
 	"bytes"
@@ -7,126 +7,91 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gloo-foo/cli"
 	"github.com/spf13/afero"
 
 	"github.com/yupsh/repl/internal/command"
 	"github.com/yupsh/repl/internal/constants"
-	"github.com/yupsh/repl/internal/flags"
+	"github.com/yupsh/repl/internal/pipeline"
 )
 
-// seg resolves and builds a single command segment, the way the line domain
-// does, so the pipeline tests can assemble realistic stages.
-func seg(t *testing.T, fs afero.Fs, name string, args ...string) Stage {
-	t.Helper()
-	b := command.Registry()[command.Name(name)]
-	argv := make(flags.Argv, len(args))
-	for i, a := range args {
-		argv[i] = flags.Argument(a)
+// argvs returns the words of the programs of a line without quotes.
+func argvs(line string) [][]string {
+	var programs [][]string
+	for part := range strings.SplitSeq(line, "|") {
+		programs = append(programs, strings.Fields(part))
 	}
-	var (
-		s   command.Segment
-		err error
+	return programs
+}
+
+func TestNew(t *testing.T) {
+	for _, tt := range []struct{ line, want, stderr string }{
+		{line: "sort", want: "1\n2\n"},
+		{line: "sort | rev | head -1", want: "1\n"},
+		{line: "seq 5 | tac | head -n 2", want: "5\n4\n"},
+		{line: "yes | head -n 2", want: "y\ny\n"},
+		{line: "seq 2 | cat - f", want: "1\n2\nfile\n"},
+		{line: "seq 2 | comm - f", want: "1\n2\n\tfile\n"},
+		{line: "cat none f | wc -l", want: "1\n", stderr: "cat: open none: file does not exist\n"},
+		{line: "seq 2 | echo x", want: "x\n", stderr: "yupsh: " + constants.ErrUnread.Error() + ": echo\n"},
+		{line: "seq 2 | echo x | cat", want: "x\n", stderr: "yupsh: " + constants.ErrUnread.Error() + ": echo\n"},
+		{line: "seq 2 | head -n 0"},
+		{line: "sort --version | cat", want: "sort version v7\n"},
+	} {
+		t.Run(tt.line, func(t *testing.T) {
+			fs := afero.NewMemMapFs()
+			if err := afero.WriteFile(fs, "f", []byte("file\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			source, err := pipeline.New(command.Programs(), argvs(tt.line), cli.Call{
+				Stdin: cli.Words([]string{"2", "1"}), Stderr: &stderr, Fs: fs, Version: "v7",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = cli.Output{Writer: &stdout, Report: func(err error) { t.Error(err) }}.Write(t.Context(), source)
+			if err != nil || stdout.String() != tt.want || stderr.String() != tt.stderr {
+				t.Errorf("got %q, %q, %v", stdout.String(), stderr.String(), err)
+			}
+		})
+	}
+}
+
+func TestNew_Errors(t *testing.T) {
+	for _, tt := range []struct {
+		want error
+		line string
+	}{
+		{line: "none | cat", want: constants.ErrUnknownCommand},
+		{line: "cat | none", want: constants.ErrUnknownCommand},
+		{line: "cat |", want: constants.ErrEmptyCommand},
+		{line: "cat | sort --none", want: cli.ErrUnknownFlag},
+	} {
+		source, err := pipeline.New(command.Programs(), argvs(tt.line), cli.Call{Stdin: cli.Words(nil)})
+		if source != nil || !errors.Is(err, tt.want) {
+			t.Errorf("%q: got %v, %v", tt.line, source, err)
+		}
+	}
+}
+
+// TestNew_Stopped checks that a pipeline that the user stops writes no message.
+func TestNew_Stopped(t *testing.T) {
+	var stderr bytes.Buffer
+	source, err := pipeline.New(
+		command.Programs(),
+		argvs("seq 2 | yes"),
+		cli.Call{Stdin: cli.Words(nil), Stderr: &stderr},
 	)
-	if b.IsRaw {
-		s, err = b.Build(fs, argv, nil)
-	} else {
-		opts, positional, perr := flags.Parse(b.Flags, argv)
-		if perr != nil {
-			t.Fatalf("parse %s: %v", name, perr)
-		}
-		s, err = b.Build(fs, positional, opts)
-	}
 	if err != nil {
-		t.Fatalf("build %s: %v", name, err)
-	}
-	return Stage{Name: command.Name(name), Segment: s}
-}
-
-// run plans the stages and executes the pipeline against the given stdin.
-func run(t *testing.T, fs afero.Fs, stdin string, stages ...Stage) (string, error) {
-	t.Helper()
-	asm, err := Plan(stages, fs, strings.NewReader(stdin))
-	if err != nil {
-		return "", err
-	}
-	var out bytes.Buffer
-	err = asm.Run(context.Background(), &out)
-	return out.String(), err
-}
-
-func TestPlanFirstStageSources(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	if err := afero.WriteFile(fs, "/f.txt", []byte("a\nb\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cases := []struct {
-		name   string
-		stdin  string
-		want   string
-		stages []Stage
-	}{
-		{name: "stdin default (no stages)", stdin: "hi\n", stages: nil, want: "hi\n"},
-		{name: "source command", stdin: "", stages: []Stage{seg(t, fs, "echo", "hi")}, want: "hi\n"},
-		{name: "literal inputs", stdin: "", stages: []Stage{seg(t, fs, "basename", "/a/b.txt")}, want: "b.txt\n"},
-		{name: "file source", stdin: "", stages: []Stage{seg(t, fs, "cat", "/f.txt")}, want: "a\nb\n"},
-		{name: "default filter over stdin", stdin: "x\n", stages: []Stage{seg(t, fs, "cat")}, want: "x\n"},
-		{
-			name:   "two stages compose",
-			stdin:  "",
-			stages: []Stage{seg(t, fs, "echo", "hi"), seg(t, fs, "cat")},
-			want:   "hi\n",
-		},
-	}
-	for _, c := range cases {
-		got, err := run(t, fs, c.stdin, c.stages...)
-		if err != nil {
-			t.Errorf("%s: %v", c.name, err)
-			continue
-		}
-		if got != c.want {
-			t.Errorf("%s = %q, want %q", c.name, got, c.want)
-		}
-	}
-}
-
-func TestPlanRejectsMidPipeline(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	if err := afero.WriteFile(fs, "/f.txt", []byte("a\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	cases := []struct {
-		name    string
-		wantErr error
-		stages  []Stage
-	}{
-		{
-			name:    "source after pipe",
-			stages:  []Stage{seg(t, fs, "echo", "a"), seg(t, fs, "echo", "b")},
-			wantErr: constants.ErrSourceMidPipeline,
-		},
-		{
-			name:    "files after pipe",
-			stages:  []Stage{seg(t, fs, "echo", "a"), seg(t, fs, "cat", "/f.txt")},
-			wantErr: constants.ErrArgsMidPipeline,
-		},
-		{
-			name:    "inputs after pipe",
-			stages:  []Stage{seg(t, fs, "echo", "a"), seg(t, fs, "basename", "/x/y")},
-			wantErr: constants.ErrArgsMidPipeline,
-		},
-	}
-	for _, c := range cases {
-		_, err := run(t, fs, "", c.stages...)
-		if !errors.Is(err, c.wantErr) {
-			t.Errorf("%s err = %v, want %v", c.name, err, c.wantErr)
-		}
-	}
-}
-
-func TestRunPropagatesRuntimeError(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	// A malformed sed expression fails per line, surfacing as a run error.
-	if _, err := run(t, fs, "", seg(t, fs, "echo", "x"), seg(t, fs, "sed", "nonsense")); err == nil {
-		t.Error("expected runtime error from malformed sed expression")
+	ctx, cancel := context.WithCancel(t.Context())
+	lines := source.Stream(ctx)
+	<-lines.Chan()
+	cancel()
+	lines.Discard()
+	if stderr.Len() > 0 {
+		t.Errorf("got %q", stderr.String())
 	}
 }

@@ -1,42 +1,35 @@
 package app
 
 import (
-	"sort"
-
-	"github.com/yupsh/repl/internal/command"
+	"maps"
+	"slices"
 )
 
-// help prints the built-in list, the command catalogue, and usage examples.
-func (e Session) help() {
-	w := e.out
-	reg := command.Registry()
-	fprintln(w, "yupsh REPL — available commands")
-	fprintln(w)
-	fprintln(w, "Built-ins:")
-	fprintln(w, "  help              show this message")
-	fprintln(w, "  version           show version information")
-	fprintln(w, "  clear             clear the screen")
-	fprintln(w, "  exit, quit        leave the REPL")
-	fprintln(w)
-	fprintln(w, "Commands:")
-	for _, name := range sortedNames(reg) {
-		fprintf(w, "  %-9s %s\n", name, reg[command.Name(name)].Summary)
-	}
-	fprintln(w)
-	fprintln(w, "Pipelines: command1 | command2 | command3")
-	fprintln(w, "Examples:")
-	fprintln(w, "  echo hello world")
-	fprintln(w, "  seq 1 10 | grep 5")
-	fprintln(w, "  seq 1 100 | wc -l")
-	fprintln(w)
-}
+const helpHead = `yupsh, a shell with typed pipelines
 
-// sortedNames returns the registry's command names in lexical order.
-func sortedNames(reg map[command.Name]command.Builder) []string {
-	names := make([]string, 0, len(reg))
-	for name := range reg {
-		names = append(names, string(name))
+Commands of the shell:
+  help              show this message
+  version           show the version
+  clear             clear the screen
+  exit, quit        leave the shell
+
+Programs (NAME --help shows the flags):
+`
+
+const helpTail = `
+Pipelines: program1 | program2 | program3
+Examples:
+  echo hello world
+  seq 1 10 | grep 5
+  seq 1 100 | wc -l
+
+`
+
+// help writes the commands of the shell and its programs.
+func (s Session) help() {
+	s.print("%s", helpHead)
+	for _, name := range slices.Sorted(maps.Keys(s.Shell.Programs)) {
+		s.print("  %-9s %s\n", name, s.Shell.Programs[name].Summary)
 	}
-	sort.Strings(names)
-	return names
+	s.print("%s", helpTail)
 }

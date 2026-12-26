@@ -1,24 +1,19 @@
 # Commands
 
-Run `help` in the shell for the live catalogue. Sources are marked `(source)`.
+Run `help` in the shell for the list. Run `NAME --help` for the flags of a program.
 
-- **Generate**: `echo`, `emit`, `seq`, `yes` _(sources)_
-- **Filesystem**: `ls`, `find` _(sources)_, `basename`, `dirname`
-- **Search & filter**: `grep`, `comm`, `uniq`
-- **Transform**: `tr`, `sed`, `perl`, `rev`, `cut`, `paste`, `split`, `join`, `nl`, `cat`, `tac`, `tail`, `head`
-- **Summarize**: `wc`, `sort`, `shuf`, `diff`, `hexdump`, `base64`, `json`
-- **External**: `exec`, `git`
+- **Sources:** `echo`, `emit`, `find`, `ls`, `seq`, `yes`
+- **Paths:** `basename`, `dirname`
+- **Select:** `cut`, `grep`, `head`, `tail`, `uniq`
+- **Change:** `base64`, `cat`, `hexdump`, `json`, `nl`, `perl`, `rev`, `sed`, `split`, `tr`
+- **Order:** `shuf`, `sort`, `tac`
+- **Two inputs:** `comm`, `diff`, `join`, `paste`
+- **Count:** `wc`
+- **Run other programs:** `exec`, `git`, `while`, `xargs`
+- **Write files:** `tee`
 
-## Flags
+Each one except `emit` and `json` is also a program of its own, `yup-NAME`, with the same flags.
 
-Flags are the responsibility of each `cmd-*` package; the REPL **translates** the Unix-style flags you type into the typed options those packages expose. For example `wc -l` → `wc.WcLines`, `head -n 10` / `head -10` → `head.HeadLines(10)`, `grep -v` → `grep.GrepInvert`. See each command's own repository for the full flag semantics.
+`xargs` and `while` run the programs of the shell. A name that the shell does not have is a program of the system. `exec` runs a program of the system.
 
-## Not wired
-
-Some constructors require non-textual Go values and therefore cannot be built from a typed command line:
-
-- `awk` — takes a `Program` **interface** (Begin/Condition/Action/End); there is no string→`Program` parser.
-- `while` — takes a `func([]byte) ([]byte, error)`.
-- `capture` — takes `io.Writer` sinks.
-
-If `cmd-awk` later offers a parser that builds a `Program` from a script string, `awk` can be wired like the others.
+`awk` and `capture` are not in the shell, because they take Go values and not text.

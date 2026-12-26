@@ -1,8 +1,8 @@
 # Pipelines — compose commands with | ; data flows left to right.
 #
-# Every pipeline starts with a source (echo, emit, seq, …): in a piped session
-# the REPL's input and a command's stdin are the same stream, so a bare filter
-# would consume the rest of this file. Start with a source and that never bites.
+# Every pipeline here starts with a source (echo, emit, seq, …). In a script the
+# lines that follow are the standard input, as in sh, so a filter without a file
+# would read the rest of this file.
 
 # Generate 1..10, drop the line "5", keep the first three.
 seq 1 10 | grep -v 5 | head -n 3
