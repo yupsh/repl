@@ -55,7 +55,7 @@ func TestStage(t *testing.T) {
 		{argv: []string{"xargs", "echo", "<"}, want: "< b a\n"},
 		{argv: []string{"xargs", "-n1", "/bin/echo", "<"}, want: "< b\n< a\n"},
 		{argv: []string{"xargs", "sort", "--none"}, stderr: "xargs: sort: unknown flag: --none\n"},
-		{argv: []string{"xargs", "cat"}, stderr: "cat: open b: file does not exist\ncat: open a: file does not exist\n"},
+		{argv: []string{"xargs", "cat"}, stderr: "cat: open /b: file does not exist\ncat: open /a: file does not exist\n"},
 		{argv: []string{"xargs", "-n1"}, want: "b\na\n"},
 		{argv: []string{"while", "rev"}, want: "b\na\n"},
 		{argv: []string{"while", "echo", "x"}, want: "x\nx\n"},

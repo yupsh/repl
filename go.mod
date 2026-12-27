@@ -8,8 +8,8 @@ require (
 	github.com/gloo-foo/cmd-exec v0.2.0
 	github.com/gloo-foo/cmd-json v0.3.0
 	github.com/gloo-foo/framework v0.8.0
-	github.com/gomatic/go-error v0.3.18
-	github.com/spf13/afero v1.15.0
+	github.com/gomatic/go-error v0.3.19
+	github.com/spf13/afero v1.16.1
 	github.com/yupsh/yup-base64 v0.4.0
 	github.com/yupsh/yup-basename v0.4.0
 	github.com/yupsh/yup-cat v0.4.0
@@ -88,5 +88,5 @@ require (
 	github.com/urfave/cli/v3 v3.14.0 // indirect
 	golang.org/x/exp v0.0.0-20261014143641-f0251eb4aa3e // indirect
 	golang.org/x/sys v0.51.0 // indirect
-	golang.org/x/text v0.41.0 // indirect
+	golang.org/x/text v0.42.0 // indirect
 )

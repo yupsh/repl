@@ -32,7 +32,7 @@ func TestNew(t *testing.T) {
 		{line: "yes | head -n 2", want: "y\ny\n"},
 		{line: "seq 2 | cat - f", want: "1\n2\nfile\n"},
 		{line: "seq 2 | comm - f", want: "1\n2\n\tfile\n"},
-		{line: "cat none f | wc -l", want: "1\n", stderr: "cat: open none: file does not exist\n"},
+		{line: "cat /none f | wc -l", want: "1\n", stderr: "cat: open /none: file does not exist\n"},
 		{line: "seq 2 | echo x", want: "x\n", stderr: "yupsh: " + constants.ErrUnread.Error() + ": echo\n"},
 		{line: "seq 2 | echo x | cat", want: "x\n", stderr: "yupsh: " + constants.ErrUnread.Error() + ": echo\n"},
 		{line: "seq 2 | head -n 0"},

@@ -53,7 +53,7 @@ func TestRun(t *testing.T) {
 		{name: "version", script: "version\n", want: "yupsh v7\n"},
 		{name: "clear", script: "clear\n", want: "\033[H\033[2J"},
 		{name: "not a line of the shell", script: "exits\n", stderr: "yupsh: unknown command: exits\n"},
-		{name: "error of a program", script: "cat x\necho a\n", want: "a\n", stderr: "cat: open x: file does not exist\n"},
+		{name: "error of a program", script: "cat /x\necho a\n", want: "a\n", stderr: "cat: open /x: file does not exist\n"},
 		{name: "error of a flag", script: "cat -x\necho a\n", want: "a\n", stderr: "yupsh: cat: unknown flag: -x\n"},
 		{name: "the rest of the script", script: "sort\nb\na\n", want: "a\nb\n"},
 		{name: "one line of the script", script: "seq 1\necho b\n", want: "1\nb\n"},
@@ -101,7 +101,7 @@ func (f *firstLine) Write(p []byte) (int, error) {
 
 // TestRun_Interrupt checks that an interrupt ends one pipeline, and not the shell.
 func TestRun_Interrupt(t *testing.T) {
-	s, _, stderr := session(strings.NewReader("yes\ncat none\n"))
+	s, _, stderr := session(strings.NewReader("yes\ncat /none\n"))
 	out := &firstLine{}
 	s.Out, s.Tick = out, time.Tick
 	s.Interrupts = func(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -109,7 +109,7 @@ func TestRun_Interrupt(t *testing.T) {
 		out.stop = stop
 		return running, stop
 	}
-	if err := s.Run(t.Context()); err != nil || stderr.String() != "cat: open none: file does not exist\n" {
+	if err := s.Run(t.Context()); err != nil || stderr.String() != "cat: open /none: file does not exist\n" {
 		t.Errorf("got %q, %v", stderr.String(), err)
 	}
 }
