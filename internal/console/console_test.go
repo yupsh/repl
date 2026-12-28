@@ -6,8 +6,10 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
 
 	"github.com/yupsh/repl/internal/console"
 )
@@ -63,6 +65,47 @@ func TestReader_Stopped(t *testing.T) {
 	if n, err := c.Reader(t.Context()).Read(text); err != nil || string(text[:n]) != "text" {
 		t.Errorf("the next reader: got %q, %v", text[:n], err)
 	}
+}
+
+// slow is an input that counts its reads. Each one waits for a text.
+type slow struct {
+	texts chan string
+	reads *atomic.Int32
+}
+
+func (s slow) Read(p []byte) (int, error) {
+	s.reads.Add(1)
+	return copy(p, <-s.texts), nil
+}
+
+// Given a reader that stopped and left a read behind,
+// when the next reader starts,
+// then it waits for that read and does not start another one, which could overtake it.
+func TestReader_OneReadAtATime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		in := slow{texts: make(chan string), reads: new(atomic.Int32)}
+		c := console.New(in)
+		ctx, stop := context.WithCancel(t.Context())
+		go func() { _, _ = c.Reader(ctx).Read(make([]byte, 9)) }()
+		synctest.Wait()
+		stop()
+		got := make(chan string)
+		go func() {
+			text := make([]byte, 9)
+			n, _ := c.Reader(t.Context()).Read(text)
+			got <- string(text[:n])
+		}()
+		synctest.Wait()
+		if reads := in.reads.Load(); reads != 1 {
+			t.Errorf("got %d reads, want 1", reads)
+		}
+		for range in.reads.Load() {
+			in.texts <- "text"
+		}
+		if text := <-got; text != "text" {
+			t.Errorf("got %q, want the text of the first read", text)
+		}
+	})
 }
 
 // pressed is an input that ends after each of its texts, as a terminal does at Ctrl-D.

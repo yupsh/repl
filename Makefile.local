@@ -5,10 +5,6 @@
 # target the shared Makefile already declares. The shared Makefile stays
 # byte-identical to gomatic/build; all repl divergence lives here.
 
-# Tested set: repl's internal/ packages. cmd/yupsh is the composition root (the
-# main/run/runInteractive entrypoint) — dropped from the flat `cover` gate.
-COVER_PKGS := ./internal/...
-
 # Absolute path to this directory (trailing slash), so sibling scripts resolve
 # the same from any working directory.
 here := $(dir $(realpath $(firstword $(MAKEFILE_LIST))))

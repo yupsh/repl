@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -29,6 +30,9 @@ func session(in io.Reader) (s app.Session, stdout, stderr *bytes.Buffer) {
 	}, stdout, stderr
 }
 
+const banner = "yupsh v7\nYup Shell: pipelines of the yup programs in one process.\n" +
+	"Type 'help' for commands, 'exit' to quit.\n\n"
+
 // run returns what the shell writes after the banner.
 func run(t *testing.T, script string) (stdout, stderr string) {
 	t.Helper()
@@ -36,9 +40,9 @@ func run(t *testing.T, script string) (stdout, stderr string) {
 	if err := s.Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	banner, rest, isFound := strings.Cut(out.String(), "to quit.\n\n")
-	if !isFound || !strings.HasPrefix(banner, "yupsh v7\n") {
-		t.Errorf("got the banner %q", banner)
+	rest, isFound := strings.CutPrefix(out.String(), banner)
+	if !isFound {
+		t.Errorf("got %q, want the banner first", rest)
 	}
 	return rest, messages.String()
 }
@@ -86,7 +90,19 @@ func TestRun_ReadError(t *testing.T) {
 	}
 }
 
-// firstLine is an output that calls stop at the first line "y".
+// Two programs of one pipeline can write their errors at the same time.
+func TestRun_ErrorsOfTwoPrograms(t *testing.T) {
+	stdout, stderr := run(t, "cat /x | cat - /y\n")
+	got := strings.SplitAfter(stderr, "\n")
+	slices.Sort(got)
+	want := []string{"", "cat: open /x: file does not exist\n", "cat: open /y: file does not exist\n"}
+	if stdout != "" || !slices.Equal(got, want) {
+		t.Errorf("got %q, %q, want the errors %q", stdout, got, want)
+	}
+}
+
+// firstLine is an output that calls stop at the first line "y", and keeps all other
+// text.
 type firstLine struct {
 	stop func()
 	bytes.Buffer
@@ -95,8 +111,9 @@ type firstLine struct {
 func (f *firstLine) Write(p []byte) (int, error) {
 	if bytes.HasPrefix(p, []byte("y\n")) {
 		f.stop()
+		return len(p), nil
 	}
-	return len(p), nil
+	return f.Buffer.Write(p)
 }
 
 // TestRun_Interrupt checks that an interrupt ends one pipeline, and not the shell.
@@ -111,6 +128,9 @@ func TestRun_Interrupt(t *testing.T) {
 	}
 	if err := s.Run(t.Context()); err != nil || stderr.String() != "cat: open /none: file does not exist\n" {
 		t.Errorf("got %q, %v", stderr.String(), err)
+	}
+	if got := out.String(); got != banner+"\n" {
+		t.Errorf("got %q, want a new line after the interrupt", got)
 	}
 }
 

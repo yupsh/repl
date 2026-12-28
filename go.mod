@@ -3,6 +3,7 @@ module github.com/yupsh/repl
 go 1.27.0
 
 require (
+	github.com/creack/pty v1.1.24
 	github.com/gloo-foo/cli v0.3.0
 	github.com/gloo-foo/cmd-emit v0.2.0
 	github.com/gloo-foo/cmd-exec v0.2.0
